@@ -51,12 +51,12 @@ This model captures one person's writing style from a small corpus. It is not a 
 
 ## Bias, Risks, and Limitations
 
-- The reward classifier is trained on a small, single-author corpus (253 positives, 253 negatives after balancing; the validation split is 76 texts), so every metric carries a wide interval. The model may overfit to specific topics (introspection, learning, curiosity, poetry).
-- Bilingual (es/en) but with uneven coverage — more poetic content in Spanish, more expository in English.
+- The reward classifier is trained on a small, single-author corpus (292 positives, 328 negatives after balancing; the validation split is 93 texts), so every metric carries a wide interval. The model may overfit to specific topics (introspection, learning, curiosity, poetry).
+- Bilingual (es/en) but with uneven coverage: more poetic content in Spanish, more expository in English.
 - The style classifier reward can be gamed: the model may learn superficial stylistic tics rather than deeper voice characteristics. Reading the top-reward completions after every run is part of the plan for exactly this reason.
 - The classifier sits at the frozen-feature ceiling (see below), so a better reward needs a different approach, not more head training.
 - The negative pool relies on rewrites from a 1.5B model, which may carry grammar artifacts the classifier could learn as "negative". Part of the verse negatives is written for the purpose rather than quoted.
-- Not evaluated for factual accuracy — this is a style model, not a knowledge model.
+- Not evaluated for factual accuracy; this is a style model, not a knowledge model.
 
 ## How to Get Started with the Model
 
@@ -81,21 +81,21 @@ python scripts/generate.py \
 
 ### Training Data
 
-- **Positive samples:** 297 paragraph-level pieces from the author (poems, prose, blog posts; es and en), 253 kept after balancing
-- **Negative pool:** 405 texts from 7 sources, 253 kept after balancing:
+- **Positive samples:** 297 paragraph-level pieces from the author (poems, prose, blog posts; es and en), 292 kept after balancing
+- **Negative pool:** 612 texts from 8 sources, 328 kept after balancing:
 
-| Source | Count |
-|--------|-------|
-| Pre-written prose | 69 |
-| Wikipedia | 21 |
-| Neutral rewrites (same content, voice stripped) | 89 |
-| Poetic rewrites (another poetic voice, same theme) | 89 |
-| Curated Spanish verse (not the author's) | 85 |
-| English tech blog prose | 28 |
-| German, Italian, French, Portuguese | 24 |
+| Source | Pool | Kept |
+|--------|------|------|
+| Base-model generations (Qwen2.5-1.5B, cleaned) | 170 | 74 |
+| Pre-written prose | 69 | 27 |
+| Wikipedia | 21 | 10 |
+| Rewrites by a 1.5B model, neutral (voice stripped) and poetic (another voice, same theme) | 178 | 107 |
+| Curated Spanish verse, incl. modernist (not the author's) | 97 | 51 |
+| English tech blog prose | 28 | 10 |
+| German, Italian, French, Portuguese | 49 | 49 |
 
-- **Balancing:** positives and negatives are matched on length bin, language and verse form together, so every surface cell is equal (112/112 English prose, 22/22 Spanish prose, 119/119 Spanish verse). Each of these was added because something visible without reading the text separated the classes.
-- **Split:** 85/15 train/val, seed 42 (506 samples total)
+- **Balancing:** positives and negatives are matched on length bin, language and verse form together, so every surface cell is equal (135/135 English prose, 31/31 Spanish prose, 126/126 Spanish verse). Inside each cell, negatives are taken round-robin across sources. The other-language texts are kept on top of the balance, since the language really is evidence there. Each of these was added because something visible without reading the text separated the classes.
+- **Split:** 85/15 train/val, seed 42 (620 samples total)
 - **Reserved for the probe:** Bécquer and Darío are never used as negatives, so the sanity probe keeps measuring generalization.
 
 ### Training Procedure
@@ -111,25 +111,24 @@ DeBERTa-v3-small as a binary classifier (Marcelo vs. not-Marcelo). The encoder i
 
 Per-dimension standardization (a mean and std fitted on the cached training features and shipped as buffers) fixed a head that was dominated by high-variance dimensions: on the same split, logistic regression on the same frozen features reached AUC 0.903 against the head's 0.827.
 
-Validation metrics on the final corpus: accuracy 0.8026, AUC-ROC 0.8878, F1 0.8101. These dropped every time a shortcut was removed from the data, which is intended: 0.80 with no shortcuts left is worth more than 0.90 where counting words was enough.
+Validation metrics on the current corpus (2026-11-29): accuracy 0.7742, AUC-ROC 0.9202, F1 0.7586. Accuracy dropped every time a shortcut was removed from the data, which is intended: 0.80 with no shortcuts left is worth more than 0.90 where counting words was enough.
 
 **Sanity probe (hard gate)**
 
-Before any GRPO run, the classifier scores out-of-distribution texts (encyclopedic prose, public-domain poetry, generic LLM prose, English tech blogs, German, Italian) against held-out real samples as control. The gate passed on 2026-07-26:
+Before any GRPO run, the classifier scores out-of-distribution texts (encyclopedic prose, public-domain poetry, generic LLM prose, English tech blogs, German, Italian, base-model generations) against held-out real samples as control. The gate **fails** on the current classifier (2026-11-29):
 
 | Measure | Value |
 |---------|-------|
-| Mean OOD score | 0.155 |
-| Max OOD score | 0.392 |
-| Control (held-out real samples) | 0.824 |
-| Margin | +0.669 |
-| Failures | 0 |
+| Mean OOD score | 0.215 |
+| Control (held-out real samples) | 0.698 |
+| Margin | +0.484 |
+| Failures | 1 (Darío, 0.788) |
 
-The margin on the original corpus was -0.063 (11 of 11 failures). The Italian probe passes at 0.3918 against a 0.4 threshold, so it is the one text that would flip the gate. The probe has to be re-run after any change to the corpus or classifier.
+The margin on the original corpus was -0.063 (11 of 11 failures). The gate passed once, on 2026-07-26, with the Italian probe at 0.392 against a 0.4 threshold. After the base-model and literary negatives, Italian and the tech blogs pass on every split, but Darío fails on 5 of 6 splits (0.36 to 0.79), so the classifier still reads rhymed Spanish verse with existential themes as the author. No GRPO run should use it until this passes (see issue #12). The probe has to be re-run after any change to the corpus or classifier.
 
 **Frozen-feature ceiling**
 
-5-fold CV on frozen features, 506 samples (`scripts/compare_backbones.py`). This is what a frozen-encoder head can reach:
+5-fold CV on frozen features, 506 samples, measured on the July corpus (`scripts/compare_backbones.py`). This is what a frozen-encoder head can reach:
 
 | Backbone | Accuracy | AUC |
 |----------|----------|-----|
@@ -138,7 +137,7 @@ The margin on the original corpus was -0.063 (11 of 11 failures). The Italian pr
 | intfloat/multilingual-e5-small | 0.779 ± 0.037 | 0.864 ± 0.029 |
 | paraphrase-multilingual-MiniLM-L12-v2 | 0.709 ± 0.048 | 0.807 ± 0.049 |
 
-The trained classifier (0.8026 / 0.8878) is at this ceiling.
+The classifier trained on that corpus (0.8026 / 0.8878) sat at this ceiling. The comparison has not been re-run on the current corpus.
 
 **Judge classifier**
 
@@ -224,7 +223,7 @@ Metrics the evaluation produces:
 
 - **Base LLM:** Qwen2.5-1.5B (causal LM) with LoRA adapter
 - **Reward Model:** DeBERTa-v3-small with mean-pooling + classification head
-- **Objective:** GRPO — group-relative policy optimization with clipped surrogate + KL penalty
+- **Objective:** GRPO, group-relative policy optimization with clipped surrogate + KL penalty
 - **Prompt format:** `<style:X> <lang:X> <task:continue>` control tags
 
 ### Compute Infrastructure
@@ -242,7 +241,7 @@ Kaggle T4 GPU (16 GB VRAM), free tier
 
 ## Version History
 
-### v0.1 — 2026-03-28
+### v0.1 (2026-03-28)
 
 First end-to-end run. Classifier trained, reward pipeline stable, eval prompts in place. The published weights are from this version and predate the corpus and classifier fixes above.
 
