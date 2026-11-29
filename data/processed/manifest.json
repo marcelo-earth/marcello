@@ -2,7 +2,7 @@
   "counts_per_class": {
     "train": {
       "positive": 248,
-      "negative": 278
+      "negative": 279
     },
     "val": {
       "positive": 44,
@@ -19,19 +19,19 @@
   },
   "kept_negative_source_counts": {
     "rephrased": 107,
-    "poetry": 49,
-    "base_generations_clean": 78,
-    "prewritten": 26,
+    "base_generations_clean": 74,
     "multilingual": 49,
-    "wikipedia": 9,
-    "blog": 9
+    "wikipedia": 10,
+    "prewritten": 27,
+    "poetry": 51,
+    "blog": 10
   },
   "surface_cell_counts": {
-    "(0, 'en', False)": 13,
-    "(0, 'es', False)": 20,
+    "(0, 'en', False)": 14,
+    "(0, 'es', False)": 19,
     "(0, 'es', True)": 3,
-    "(1, 'en', False)": 10,
-    "(1, 'es', False)": 5,
+    "(1, 'en', False)": 11,
+    "(1, 'es', False)": 4,
     "(1, 'es', True)": 20,
     "(2, 'en', False)": 7,
     "(2, 'es', False)": 3,
@@ -51,5 +51,5 @@
     "(7, 'es', False)": 1,
     "(7, 'es', True)": 5
   },
-  "text_hash": "8ed4afd0f23a9faa0088b410a470d39b1fc6eff0cbf296cd4e50e735d9a084b5"
+  "text_hash": "e76a8edcee7339e098c1c70cdcd81d2b3499963d7790074169fb8d3e956a9e8e"
 }
