@@ -106,6 +106,10 @@ python scripts/sanity_probe.py --classifier outputs/classifier/best
 # Optional: SFT baseline, the control for the GRPO comparison
 python scripts/train_sft.py --config configs/sft.yaml
 
+# Optional: few-shot baseline, a frontier model prompted with five held-out texts and no training
+# (pip install -e ".[baseline]", needs ANTHROPIC_API_KEY; --dry-run prints the prompt for free)
+python scripts/fewshot_baseline.py --classifier outputs/classifier/best --judge-classifier outputs/classifier/judge
+
 # Run GRPO training (only after the probe passes)
 python scripts/train_grpo.py --config configs/grpo.yaml
 
