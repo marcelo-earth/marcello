@@ -20,6 +20,9 @@ from marcello.classifier.model import StyleClassifier
 class ClassifierTrainingConfig:
     model_name: str = "microsoft/deberta-v3-small"
     learning_rate: float = 2e-5
+    # unfrozen encoder layers need a far lower rate than a fresh head; None
+    # keeps the old behaviour of one rate for everything
+    encoder_learning_rate: float | None = None
     batch_size: int = 16
     epochs: int = 5
     warmup_ratio: float = 0.1
@@ -100,6 +103,17 @@ def _forward(model: StyleClassifier, inputs) -> dict[str, torch.Tensor]:
     return {"logits": logits, "probs": torch.sigmoid(logits)}
 
 
+def _param_groups(model: nn.Module, config: ClassifierTrainingConfig) -> list[dict]:
+    """Head at `learning_rate`, any trainable encoder parameters at their own rate."""
+    head = [p for name, p in model.named_parameters() if p.requires_grad and "encoder." not in name]
+    encoder = [p for name, p in model.named_parameters() if p.requires_grad and "encoder." in name]
+    groups = [{"params": head, "lr": config.learning_rate}]
+    if encoder:
+        encoder_lr = config.encoder_learning_rate or config.learning_rate
+        groups.append({"params": encoder, "lr": encoder_lr})
+    return groups
+
+
 def _batch_count(source, batch_size: int) -> int:
     if isinstance(source, tuple):
         return (len(source[1]) + batch_size - 1) // batch_size
@@ -136,8 +150,7 @@ def train_classifier(
     encoder_is_frozen = not any(p.requires_grad for p in model.encoder.parameters())
 
     optimizer = AdamW(
-        filter(lambda p: p.requires_grad, model.parameters()),
-        lr=config.learning_rate,
+        _param_groups(model, config),
         weight_decay=config.weight_decay,
         eps=1e-6,
         foreach=False,
@@ -168,6 +181,12 @@ def train_classifier(
         # so inference applies exactly the scaling training used.
         with torch.no_grad():
             model.set_feature_stats(train_source[0])
+    else:
+        # The standardiser is what fixed the head stall on frozen features.
+        # With only the top layers trainable, the starting features are still
+        # the frozen ones, so fit it on those or the head sees raw scales again.
+        with torch.no_grad():
+            model.set_feature_stats(_cache_features(model, train_loader, device)[0])
 
     with Progress(
         SpinnerColumn(),
