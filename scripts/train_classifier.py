@@ -127,6 +127,11 @@ def main():
         freeze_encoder_layers=config["model"].get("freeze_encoder_layers", 0),
         head_norm=config["model"].get("head_norm", True),
         learning_rate=float(config["training"]["learning_rate"]),
+        encoder_learning_rate=(
+            float(config["training"]["encoder_learning_rate"])
+            if config["training"].get("encoder_learning_rate") is not None
+            else None
+        ),
         batch_size=config["training"]["batch_size"],
         epochs=config["training"]["epochs"],
         warmup_ratio=config["training"].get("warmup_ratio", 0.1),
