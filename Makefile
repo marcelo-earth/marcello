@@ -1,4 +1,4 @@
-.PHONY: install lint format test data verify-corpus negatives base-negatives classifier probe judge sft train eval human-eval push clean
+.PHONY: install lint format test data verify-corpus negatives base-negatives classifier probe judge sft train eval fewshot human-eval push clean
 
 install:
 	pip install -e ".[dev]"
@@ -51,6 +51,13 @@ eval:
 		--prompts data/eval_prompts.txt \
 		--format-prompts \
 		--output outputs/eval/latest.json
+
+# no training: a frontier model shown five held-out texts (needs ANTHROPIC_API_KEY)
+fewshot:
+	python scripts/fewshot_baseline.py \
+		--classifier outputs/classifier/best \
+		--judge-classifier outputs/classifier/judge \
+		--output outputs/eval/fewshot.json
 
 human-eval:
 	python scripts/build_human_eval.py --generations outputs/eval/latest.json
