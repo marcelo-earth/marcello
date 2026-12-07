@@ -31,6 +31,9 @@ class ClassifierTrainingConfig:
     dropout: float = 0.1
     freeze_encoder_layers: int = 0
     head_norm: bool = True
+    # None keeps the automatic choice below. "mps" is safe once the bottom
+    # layers are frozen, and turns an hours-long CPU run into minutes.
+    device: str | None = None
     output_dir: str = "outputs/classifier"
     use_wandb: bool = False
 
@@ -51,7 +54,9 @@ def collate_fn(batch, tokenizer, max_length: int = 512):
     return {**encoded, "labels": labels}
 
 
-def _get_device() -> torch.device:
+def _get_device(requested: str | None = None) -> torch.device:
+    if requested:
+        return torch.device(requested)
     if torch.cuda.is_available():
         return torch.device("cuda")
     # MPS skipped: DeBERTa-v3 backward through embeddings produces NaN
@@ -126,7 +131,7 @@ def train_classifier(
     config: ClassifierTrainingConfig,
 ) -> StyleClassifier:
     """Train the style classifier and return the best model."""
-    device = _get_device()
+    device = _get_device(config.device)
 
     model = StyleClassifier(
         model_name=config.model_name,
@@ -214,6 +219,12 @@ def train_classifier(
             ):
                 output = _forward(model, inputs)
                 loss = loss_fn(output["logits"], labels.float())
+                if not torch.isfinite(loss):
+                    # one NaN step poisons every weight AdamW touches, and the
+                    # run then keeps going with a constant model; stop instead
+                    raise FloatingPointError(
+                        f"non-finite training loss at epoch {epoch + 1} on {device}"
+                    )
 
                 optimizer.zero_grad()
                 loss.backward()
