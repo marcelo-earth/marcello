@@ -78,3 +78,11 @@ def test_param_groups_default_to_one_rate_and_skip_a_frozen_encoder():
     for param in model.encoder.parameters():
         param.requires_grad_(False)
     assert len(_param_groups(model, ClassifierTrainingConfig())) == 1
+
+
+def test_get_device_honours_an_explicit_request():
+    from marcello.classifier.train import _get_device
+
+    assert _get_device("cpu") == torch.device("cpu")
+    # no request keeps the automatic choice, which never picks MPS
+    assert _get_device(None).type in {"cpu", "cuda"}
