@@ -40,7 +40,8 @@ DEFAULT_MODELS = [
 def embed(texts: list[str], model_name: str, max_length: int, batch_size: int) -> np.ndarray:
     """Mean-pooled frozen embeddings for a list of texts."""
     tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = AutoModel.from_pretrained(model_name).eval()
+    # fp32 to match StyleClassifier: v5 would otherwise load fp16 checkpoints as fp16
+    model = AutoModel.from_pretrained(model_name, dtype=torch.float32).eval()
 
     vectors = []
     for i in range(0, len(texts), batch_size):
