@@ -15,7 +15,7 @@ training:
   weight_decay: 0.01
   max_length: 512
   use_wandb: false
-  device: mps  # word embeddings are frozen; no NaN on MPS, ~65x faster than CPU here
+  device: mps  # ~3x faster than CPU; the NaN guard stops the run if MPS misbehaves
 
 data:
   train_path: data/processed/train
