@@ -13,7 +13,7 @@ grpo:
   top_p: 0.95
 
 training:
-  learning_rate: 5e-7
+  learning_rate: 2e-6
   batch_size: 4
   gradient_accumulation_steps: 4
   num_train_epochs: 3
