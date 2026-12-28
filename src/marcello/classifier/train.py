@@ -20,6 +20,9 @@ from marcello.classifier.model import StyleClassifier
 class ClassifierTrainingConfig:
     model_name: str = "microsoft/deberta-v3-small"
     learning_rate: float = 2e-5
+    # unfrozen encoder layers need a far lower rate than a fresh head; None
+    # keeps the old behaviour of one rate for everything
+    encoder_learning_rate: float | None = None
     batch_size: int = 16
     epochs: int = 5
     warmup_ratio: float = 0.1
@@ -28,6 +31,9 @@ class ClassifierTrainingConfig:
     dropout: float = 0.1
     freeze_encoder_layers: int = 0
     head_norm: bool = True
+    # None keeps the automatic choice below. "mps" is safe once the bottom
+    # layers are frozen, and turns an hours-long CPU run into minutes.
+    device: str | None = None
     output_dir: str = "outputs/classifier"
     use_wandb: bool = False
 
@@ -48,7 +54,9 @@ def collate_fn(batch, tokenizer, max_length: int = 512):
     return {**encoded, "labels": labels}
 
 
-def _get_device() -> torch.device:
+def _get_device(requested: str | None = None) -> torch.device:
+    if requested:
+        return torch.device(requested)
     if torch.cuda.is_available():
         return torch.device("cuda")
     # MPS skipped: DeBERTa-v3 backward through embeddings produces NaN
@@ -100,6 +108,17 @@ def _forward(model: StyleClassifier, inputs) -> dict[str, torch.Tensor]:
     return {"logits": logits, "probs": torch.sigmoid(logits)}
 
 
+def _param_groups(model: nn.Module, config: ClassifierTrainingConfig) -> list[dict]:
+    """Head at `learning_rate`, any trainable encoder parameters at their own rate."""
+    head = [p for name, p in model.named_parameters() if p.requires_grad and "encoder." not in name]
+    encoder = [p for name, p in model.named_parameters() if p.requires_grad and "encoder." in name]
+    groups = [{"params": head, "lr": config.learning_rate}]
+    if encoder:
+        encoder_lr = config.encoder_learning_rate or config.learning_rate
+        groups.append({"params": encoder, "lr": encoder_lr})
+    return groups
+
+
 def _batch_count(source, batch_size: int) -> int:
     if isinstance(source, tuple):
         return (len(source[1]) + batch_size - 1) // batch_size
@@ -112,7 +131,7 @@ def train_classifier(
     config: ClassifierTrainingConfig,
 ) -> StyleClassifier:
     """Train the style classifier and return the best model."""
-    device = _get_device()
+    device = _get_device(config.device)
 
     model = StyleClassifier(
         model_name=config.model_name,
@@ -136,8 +155,7 @@ def train_classifier(
     encoder_is_frozen = not any(p.requires_grad for p in model.encoder.parameters())
 
     optimizer = AdamW(
-        filter(lambda p: p.requires_grad, model.parameters()),
-        lr=config.learning_rate,
+        _param_groups(model, config),
         weight_decay=config.weight_decay,
         eps=1e-6,
         foreach=False,
@@ -168,6 +186,12 @@ def train_classifier(
         # so inference applies exactly the scaling training used.
         with torch.no_grad():
             model.set_feature_stats(train_source[0])
+    else:
+        # The standardiser is what fixed the head stall on frozen features.
+        # With only the top layers trainable, the starting features are still
+        # the frozen ones, so fit it on those or the head sees raw scales again.
+        with torch.no_grad():
+            model.set_feature_stats(_cache_features(model, train_loader, device)[0])
 
     with Progress(
         SpinnerColumn(),
@@ -195,6 +219,12 @@ def train_classifier(
             ):
                 output = _forward(model, inputs)
                 loss = loss_fn(output["logits"], labels.float())
+                if not torch.isfinite(loss):
+                    # one NaN step poisons every weight AdamW touches, and the
+                    # run then keeps going with a constant model; stop instead
+                    raise FloatingPointError(
+                        f"non-finite training loss at epoch {epoch + 1} on {device}"
+                    )
 
                 optimizer.zero_grad()
                 loss.backward()

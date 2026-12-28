@@ -1,0 +1,25 @@
+# Experiment for #27: same as classifier.yaml, with the top encoder layers
+# trainable. Measured on the six probe splits before it can replace the default.
+model:
+  name: microsoft/deberta-v3-small
+  dropout: 0.1
+  freeze_encoder_layers: 4  # deberta-v3-small has 6 layers: the top 2 train
+  head_norm: true
+
+training:
+  learning_rate: 1e-3  # head, as in classifier.yaml
+  encoder_learning_rate: 2e-5
+  batch_size: 16
+  epochs: 8  # the encoder overfits 527 texts long before 20 epochs
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+  max_length: 512
+  use_wandb: false
+  device: mps  # ~3x faster than CPU; the NaN guard stops the run if MPS misbehaves
+
+data:
+  train_path: data/processed/train
+  val_path: data/processed/val
+
+output:
+  dir: outputs/classifier/unfreeze

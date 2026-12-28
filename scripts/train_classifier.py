@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import tempfile
 
 import yaml
@@ -45,20 +46,9 @@ def _run_cross_validation(
         )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            fold_config = ClassifierTrainingConfig(
-                model_name=training_config.model_name,
-                dropout=training_config.dropout,
-                freeze_encoder_layers=training_config.freeze_encoder_layers,
-                head_norm=training_config.head_norm,
-                learning_rate=training_config.learning_rate,
-                batch_size=training_config.batch_size,
-                epochs=training_config.epochs,
-                warmup_ratio=training_config.warmup_ratio,
-                weight_decay=training_config.weight_decay,
-                max_length=training_config.max_length,
-                output_dir=tmp_dir,
-                use_wandb=False,
-            )
+            # copy every field so a new config option cannot silently drop out
+            # of cross-validation, as encoder_learning_rate once did
+            fold_config = dataclasses.replace(training_config, output_dir=tmp_dir, use_wandb=False)
             model = train_classifier(fold_train, fold_val, fold_config)
             metrics = evaluate_classifier(model, fold_val)
 
@@ -127,6 +117,11 @@ def main():
         freeze_encoder_layers=config["model"].get("freeze_encoder_layers", 0),
         head_norm=config["model"].get("head_norm", True),
         learning_rate=float(config["training"]["learning_rate"]),
+        encoder_learning_rate=(
+            float(config["training"]["encoder_learning_rate"])
+            if config["training"].get("encoder_learning_rate") is not None
+            else None
+        ),
         batch_size=config["training"]["batch_size"],
         epochs=config["training"]["epochs"],
         warmup_ratio=config["training"].get("warmup_ratio", 0.1),
@@ -134,6 +129,7 @@ def main():
         max_length=config["training"].get("max_length", 512),
         output_dir=args.output_dir or config["output"]["dir"],
         use_wandb=config["training"].get("use_wandb", False),
+        device=config["training"].get("device"),
     )
 
     if args.cross_validate:

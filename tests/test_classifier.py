@@ -49,3 +49,40 @@ class TestStyleClassifier:
         pooled = torch.randn(4, hidden_size)
         logits = model.classifier(pooled).squeeze(-1)
         assert logits.shape == (4,)
+
+
+class _TwoPartModel(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.encoder = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.Linear(4, 4))
+        self.classifier = torch.nn.Linear(4, 1)
+        self.encoder[0].weight.requires_grad_(False)
+        self.encoder[0].bias.requires_grad_(False)
+
+
+def test_param_groups_give_trainable_encoder_layers_their_own_rate():
+    from marcello.classifier.train import ClassifierTrainingConfig, _param_groups
+
+    config = ClassifierTrainingConfig(learning_rate=1e-3, encoder_learning_rate=2e-5)
+    head, encoder = _param_groups(_TwoPartModel(), config)
+    assert head["lr"] == 1e-3 and len(head["params"]) == 2
+    assert encoder["lr"] == 2e-5 and len(encoder["params"]) == 2
+
+
+def test_param_groups_default_to_one_rate_and_skip_a_frozen_encoder():
+    from marcello.classifier.train import ClassifierTrainingConfig, _param_groups
+
+    model = _TwoPartModel()
+    assert _param_groups(model, ClassifierTrainingConfig(learning_rate=1e-3))[1]["lr"] == 1e-3
+
+    for param in model.encoder.parameters():
+        param.requires_grad_(False)
+    assert len(_param_groups(model, ClassifierTrainingConfig())) == 1
+
+
+def test_get_device_honours_an_explicit_request():
+    from marcello.classifier.train import _get_device
+
+    assert _get_device("cpu") == torch.device("cpu")
+    # no request keeps the automatic choice, which never picks MPS
+    assert _get_device(None).type in {"cpu", "cuda"}
