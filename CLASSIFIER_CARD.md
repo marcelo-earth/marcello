@@ -30,10 +30,12 @@ pip install git+https://github.com/marcelo-earth/marcello
 from marcello.classifier.model import StyleClassifier
 
 classifier = StyleClassifier.from_pretrained("marcelo-earth/marcello-style-classifier")
-scores = classifier.predict([
-    "La noche me enseñó a esperar sin saber qué esperaba.",
-    "The stock market closed higher on Tuesday after a volatile session.",
-])
+scores = classifier.predict(
+    [
+        "La noche me enseñó a esperar sin saber qué esperaba.",
+        "The stock market closed higher on Tuesday after a volatile session.",
+    ]
+)
 ```
 
 `predict` returns one score between 0 and 1 per text. It was trained on whole paragraphs (the author's texts have a median of about 50 tokens), so scores for single sentences are less reliable. Texts are cut at 512 tokens.
