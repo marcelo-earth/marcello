@@ -13,7 +13,7 @@ judge never trained on a text the model was shown. They are also kept out of
 Usage:
     python scripts/fewshot_baseline.py --dry-run
     python scripts/fewshot_baseline.py --output outputs/eval/fewshot.json \\
-        --classifier outputs/classifier/best --judge-classifier outputs/classifier/judge
+        --classifier outputs/classifier/best --judge-classifier outputs/classifier/judge/best
 """
 
 from __future__ import annotations
@@ -207,6 +207,13 @@ def _score(results: dict, classifier_path: str | None, judge_path: str | None) -
         ) ** 0.5
 
 
+def check_classifier_paths(*paths: str | None) -> None:
+    """Stop on a bad checkpoint path before any paid request, not after all of them."""
+    for path in paths:
+        if path and not (Path(path) / "config.json").exists():
+            raise SystemExit(f"No classifier checkpoint at {path} (config.json is missing).")
+
+
 def _git_hash() -> str | None:
     try:
         return subprocess.check_output(
@@ -258,6 +265,8 @@ def main():
         console.print(system, markup=False)
         console.print("\n" + USER_TEMPLATE.format(seed=seeds[0]), markup=False)
         return
+
+    check_classifier_paths(args.classifier, args.judge_classifier)
 
     import anthropic
 

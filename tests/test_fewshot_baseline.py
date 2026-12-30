@@ -123,3 +123,11 @@ def test_output_slots_into_compare_runs_and_human_eval(tmp_path):
 
     generated = build_human_eval.load_generations(str(path), "grpo_completions")
     assert generated == ["texto uno", "texto dos"]
+
+
+def test_bad_checkpoint_path_stops_before_any_request(tmp_path):
+    (tmp_path / "best").mkdir()
+    (tmp_path / "best" / "config.json").write_text("{}", encoding="utf-8")
+    fewshot_baseline.check_classifier_paths(str(tmp_path / "best"), None)
+    with pytest.raises(SystemExit, match="No classifier checkpoint"):
+        fewshot_baseline.check_classifier_paths(str(tmp_path))
