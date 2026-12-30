@@ -102,6 +102,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Hugging Face API token (falls back to huggingface-cli login cache)",
     )
     parser.add_argument(
+        "--private",
+        action="store_true",
+        help="Create new repos as private (an existing repo keeps its visibility)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print what would be pushed without making any network calls",
@@ -145,7 +150,7 @@ def push_classifier_artifact(api: HfApi, args: argparse.Namespace, token: str | 
     """Upload the style classifier to the Hub.
 
     Uploads the full directory produced by StyleClassifier.save_pretrained()
-    (model.pt, config.json, tokenizer files) plus MODEL_CARD.md as README.md.
+    (model.pt, config.json, tokenizer files) plus CLASSIFIER_CARD.md as README.md.
     """
     from pathlib import Path
 
@@ -156,7 +161,8 @@ def push_classifier_artifact(api: HfApi, args: argparse.Namespace, token: str | 
 
     if args.dry_run:
         console.print(f"  would upload: {local_path}/")
-        console.print("  would upload: MODEL_CARD.md → README.md")
+        console.print("  would upload: CLASSIFIER_CARD.md → README.md")
+        console.print(f"  visibility if the repo is new: {'private' if args.private else 'public'}")
         return
 
     if not local_path.exists():
@@ -164,7 +170,7 @@ def push_classifier_artifact(api: HfApi, args: argparse.Namespace, token: str | 
         console.print("  Train the classifier first: python scripts/train_classifier.py")
         return
 
-    api.create_repo(repo_id=repo_id, repo_type="model", exist_ok=True, private=False)
+    api.create_repo(repo_id=repo_id, repo_type="model", exist_ok=True, private=args.private)
 
     api.upload_folder(
         folder_path=str(local_path),
@@ -174,7 +180,7 @@ def push_classifier_artifact(api: HfApi, args: argparse.Namespace, token: str | 
     )
     console.print("  [green]uploaded model files[/]")
 
-    model_card = Path("MODEL_CARD.md")
+    model_card = Path("CLASSIFIER_CARD.md")
     if model_card.exists():
         api.upload_file(
             path_or_fileobj=str(model_card),
@@ -221,7 +227,7 @@ def push_model_artifact(api: HfApi, args: argparse.Namespace, token: str | None)
         console.print("  Run GRPO training first: python scripts/train_grpo.py")
         return
 
-    api.create_repo(repo_id=repo_id, repo_type="model", exist_ok=True, private=False)
+    api.create_repo(repo_id=repo_id, repo_type="model", exist_ok=True, private=args.private)
 
     if args.merge_weights:
         console.print("  merging LoRA weights into base model…")
@@ -298,7 +304,7 @@ def push_dataset_artifact(api: HfApi, args: argparse.Namespace, token: str | Non
 
     dataset = Dataset.from_dict({"text": texts, "source": sources})
 
-    api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True, private=False)
+    api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True, private=args.private)
 
     dataset.push_to_hub(repo_id, token=token, commit_message="Upload writing samples")
     console.print(f"  [green]pushed {len(dataset)} samples[/]")
