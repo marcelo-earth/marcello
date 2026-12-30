@@ -5,7 +5,10 @@ stands and what the measurements said. Update it after every run.
 
 ## Step 1 — Classifier sanity probe
 
-**Status: PASSED on 2026-07-26. The gate is open.**
+**Status: FAILING on the current corpus. The gate is closed.** It passed once, on
+2026-07-26, with the July corpus. Since the corpus was rebuilt, Darío fails on
+all six splits of the default setup (see "Unfreezing the top layers"). The rest
+of this section describes the July rounds.
 
 `python scripts/sanity_probe.py` scores out-of-distribution texts against the
 trained classifier: encyclopedic prose, public-domain poetry (Bécquer, Darío),
@@ -213,8 +216,9 @@ Open risks:
 
 ## Step 5 — GRPO from base
 
-**Unblocked.** Step 1 passed on 2026-07-26, so a run from here means something.
-Re-run the probe against whatever classifier the run actually uses first.
+**Blocked on Step 1.** The probe fails on the current corpus, so a run from here
+would optimise toward a reward with a known hole. Re-run the probe against
+whatever classifier the run actually uses first.
 
 Read the group reward spread before reading anything else the run produced. GRPO
 normalizes advantages inside each group of 8 completions, so a run learns from the
