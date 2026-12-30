@@ -56,7 +56,7 @@ eval:
 fewshot:
 	python scripts/fewshot_baseline.py \
 		--classifier outputs/classifier/best \
-		--judge-classifier outputs/classifier/judge \
+		--judge-classifier outputs/classifier/judge/best \
 		--output outputs/eval/fewshot.json
 
 human-eval:
