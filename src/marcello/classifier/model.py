@@ -7,10 +7,12 @@ This model serves as the reward signal for GRPO training.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import torch
 import torch.nn as nn
+from huggingface_hub import snapshot_download
 from transformers import AutoModel, AutoTokenizer, PreTrainedModel
 
 
@@ -155,8 +157,10 @@ class StyleClassifier(nn.Module):
 
     @classmethod
     def from_pretrained(cls, path: str) -> StyleClassifier:
-        """Load a trained classifier from disk."""
+        """Load a trained classifier from a local directory or a Hub repo id."""
         load_path = Path(path)
+        if not load_path.exists() and re.fullmatch(r"[\w-][\w.-]*/[\w.-]+", path):
+            load_path = Path(snapshot_download(path))
         config = json.loads((load_path / "config.json").read_text(encoding="utf-8"))
         model = cls(
             model_name=config.get("model_name", "microsoft/deberta-v3-small"),

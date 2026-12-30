@@ -2,7 +2,7 @@
 language:
   - es
   - en
-license: MIT
+license: mit
 tags:
   - grpo
   - style-transfer
@@ -12,8 +12,6 @@ tags:
 base_model:
   - Qwen/Qwen2.5-1.5B
   - microsoft/deberta-v3-small
-datasets:
-  - marcelo-earth/marcello-writing-samples
 pipeline_tag: text-generation
 ---
 
@@ -27,7 +25,7 @@ RL-based writing style transfer system that fine-tunes an LLM to capture a perso
 
 MarceLLo uses Group Relative Policy Optimization (GRPO) to let a base LLM discover a writing style through reinforcement learning. A DeBERTa-v3-small classifier trained on the author's writing serves as the reward model, scoring "how much does this sound like Marcelo." Whether this beats plain supervised fine-tuning is not yet measured: an SFT baseline exists in the repo as the control, and the comparison has not been run.
 
-**Status:** the published weights are v0.1 and predate the corpus and classifier fixes described below. No GRPO run has been made against the current classifier.
+**Status:** no fine-tuned LLM has been released. This card describes the planned model and the pipeline around it. No GRPO run has been made against the current classifier. The classifier has its own card, `CLASSIFIER_CARD.md`.
 
 - **Developed by:** Marcelo
 - **Model type:** Causal LM with LoRA adapter, trained via GRPO
@@ -60,12 +58,7 @@ This model captures one person's writing style from a small corpus. It is not a 
 
 ## How to Get Started with the Model
 
-```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
-model = AutoModelForCausalLM.from_pretrained("marcelo-earth/marcello-qwen2.5-1.5b-grpo")
-tokenizer = AutoTokenizer.from_pretrained("marcelo-earth/marcello-qwen2.5-1.5b-grpo")
-```
+There are no weights to download yet. After training your own adapter:
 
 For best results, use the control-token prompt template:
 
@@ -235,7 +228,7 @@ Kaggle T4 GPU (16 GB VRAM), free tier
 #### Software
 
 - PyTorch >= 2.1
-- Transformers >= 4.40
+- Transformers >= 4.56
 - TRL >= 0.8
 - PEFT >= 0.10
 
@@ -243,7 +236,7 @@ Kaggle T4 GPU (16 GB VRAM), free tier
 
 ### v0.1 (2026-03-28)
 
-First end-to-end run. Classifier trained, reward pipeline stable, eval prompts in place. The published weights are from this version and predate the corpus and classifier fixes above.
+First end-to-end run. Classifier trained, reward pipeline stable, eval prompts in place. Its weights are not published, and it predates the corpus and classifier fixes above.
 
 ## Model Card Authors
 

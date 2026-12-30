@@ -86,3 +86,17 @@ def test_get_device_honours_an_explicit_request():
     assert _get_device("cpu") == torch.device("cpu")
     # no request keeps the automatic choice, which never picks MPS
     assert _get_device(None).type in {"cpu", "cuda"}
+
+
+def test_from_pretrained_downloads_a_hub_id_but_not_a_missing_local_path(monkeypatch, tmp_path):
+    from marcello.classifier import model as module
+
+    asked = []
+    monkeypatch.setattr(module, "snapshot_download", lambda r: asked.append(r) or str(tmp_path))
+    # tmp_path has no config.json, so both calls stop right after resolving the path
+    with pytest.raises(FileNotFoundError):
+        module.StyleClassifier.from_pretrained("someone/some-classifier")
+    assert asked == ["someone/some-classifier"]
+    with pytest.raises(FileNotFoundError):
+        module.StyleClassifier.from_pretrained("outputs/classifier/missing")
+    assert len(asked) == 1
