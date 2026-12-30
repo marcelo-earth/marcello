@@ -32,7 +32,11 @@ class StyleClassifier(nn.Module):
         head_norm: bool = True,
     ):
         super().__init__()
-        self.encoder: PreTrainedModel = AutoModel.from_pretrained(model_name)
+        # transformers v5 loads weights in their stored dtype by default, and
+        # deberta-v3-small is stored in fp16. In fp16 AdamW's eps underflows to
+        # zero, so the first step turns every trainable encoder weight into NaN,
+        # and CPU matmuls run ~60x slower. Train and score in fp32.
+        self.encoder: PreTrainedModel = AutoModel.from_pretrained(model_name, dtype=torch.float32)
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         self.model_name = model_name
         self.dropout = dropout

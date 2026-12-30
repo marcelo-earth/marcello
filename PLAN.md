@@ -106,6 +106,49 @@ still wins on a corpus that is over half Spanish, despite being English-only
 pretrained; the multilingual backbones did not overtake it once the task got
 hard, which is the opposite of what I expected before measuring.
 
+### Unfreezing the top layers (#27)
+
+**Status: measured on 2026-12-28. Unfreezing does not raise the ceiling, but it
+moves the probe.**
+
+`configs/classifier_unfreeze.yaml` trains the top 2 of 6 encoder layers at
+2e-5 next to the head at 1e-3, for 8 epochs. Both variants were trained on the
+current corpus (527 train / 93 val) on the default split and on
+`--resplit-seed 1..5`, then probed. `scripts/compare_classifier_splits.py`
+builds the table:
+
+| variant | accuracy | AUC | probe passes | mean Darío | mean margin |
+|---|---|---|---|---|---|
+| frozen (`classifier.yaml`) | 0.805 ± 0.038 | **0.891 ± 0.035** | 0/6 | 0.584 | 0.593 |
+| top 2 layers trainable | 0.801 ± 0.036 | 0.880 ± 0.038 | **2/6** | **0.450** | **0.688** |
+
+Paired by split, unfreezing loses AUC on 5 of 6 (mean −0.011), so the ceiling
+is confirmed rather than raised: 527 texts are not enough for the encoder to
+learn features the frozen ones lack. What it does buy is distance from the
+probe texts. Darío falls on 5 of 6 splits, the separation margin widens on 5 of
+6, and the two passing splits (r3, r5) are the first passes since the corpus
+was rebuilt. It is also less stable: r1 is worse than frozen on every probe
+number. Not worth switching the default on 2 of 6; the open lever is still
+corpus size (#27 option 2).
+
+Every frozen classifier fails the probe on Darío, on all six splits, so the
+gate is closed on the current corpus regardless of this experiment.
+
+**Why this took three tries.** transformers 5.x loads weights in the dtype the
+checkpoint was saved in, and `deberta-v3-small` is saved in fp16. For a frozen
+encoder that changes nothing: fp16 and fp32 probe scores agree to 0.0005, and
+an fp16 frozen retrain reached AUC 0.919 against 0.917 in fp32, so every number
+above this section stands. For a trainable encoder it is fatal: AdamW's 1e-8
+epsilon underflows to zero in fp16, and the first step turned every trainable
+encoder weight into NaN, while fp16 matmuls made CPU training ~30x slower. The
+first unfreeze run took hours and trained a broken model. `StyleClassifier` now
+loads the encoder in fp32, and training stops on a non-finite loss.
+
+The earlier frozen runs in `outputs/classifier/exp_long` score 0.958 AUC on
+today's splits. That number is not comparable: they were trained before the
+corpus was rebuilt on 2026-12-01, so today's validation splits contain texts
+they trained on.
+
 ## Step 2 — Independent evaluation infrastructure
 
 **Status: in place, judge not yet trained.**
