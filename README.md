@@ -13,6 +13,18 @@
   Trained with poems and posts: an RL-based style transfer system that fine-tunes an LLM to capture my writing style. Research ongoing.
 </p>
 
+## Status
+
+| Piece | State |
+|-------|-------|
+| Style classifier (reward model) | Trained. AUC 0.891 ± 0.035 over six validation splits |
+| Sanity probe (gate before GRPO) | **Failing**: a Rubén Darío poem scores 0.79 as mine, and the limit is 0.4 |
+| SFT and few-shot baselines | Code ready, not run yet |
+| GRPO | Code ready, on hold until the probe passes |
+| Style transfer results | None yet |
+
+[`PLAN.md`](PLAN.md) has every experiment so far, including the ones that did not work.
+
 ## Concept
 
 MarceLLo uses **GRPO** (Group Relative Policy Optimization) to let the model *discover* writing style through reinforcement learning, guided by a style classifier as reward signal. Whether this beats plain supervised fine-tuning is an open question: the SFT baseline (`make sft`) exists to measure it, and the comparison has not been published yet.
@@ -25,7 +37,7 @@ Same technique DeepSeek used for R1, but the reward is "how much does this sound
 graph TD
     subgraph "Phase 1: Data"
         A[Collect Writing Samples] --> B[Process & Clean]
-        B --> C[Negative Sampling<br/>7 sources]
+        B --> C[Negative Sampling<br/>8 sources]
     end
 
     subgraph "Phase 2: Reward Model"
@@ -126,60 +138,40 @@ python scripts/evaluate.py --model outputs/grpo/final --prompts data/eval_prompt
 |-----------|-------|-----|
 | Style Classifier | `microsoft/deberta-v3-small` | Strong text classification, small footprint |
 | Base LLM | `Qwen/Qwen2.5-1.5B` | Good quality at trainable size, fits on free GPUs |
-| Negative Sampling | 7 sources (see PLAN.md Step 3) | Same topics, generic voice; pre-written texts are a small minority of the pool |
+| Negative Sampling | 8 sources (see MODEL_CARD.md) | Same topics, generic voice; pre-written texts are a small minority of the pool |
 
 ## Pre-trained Weights
 
-> These artifacts are **v0.1**. They predate the corpus and classifier fixes recorded in PLAN.md and will be re-uploaded after the GRPO run tracked in #7.
+| Artifact | Status |
+|----------|--------|
+| Style classifier | [`marcelo-earth/marcello-style-classifier`](https://huggingface.co/marcelo-earth/marcello-style-classifier). Read its limitations first: it still fails the sanity probe |
+| Fine-tuned LLM | Not released. GRPO training waits until the classifier passes the probe (#12, #7) |
+| Writing samples | In this repo: [`writing_samples`](data/raw/writing_samples) and [`writing_samples_blog`](data/raw/writing_samples_blog) |
 
-| Artifact | Hugging Face |
-|----------|--------------|
-| Style Classifier | [`marcelo-earth/marcello-style-classifier`](https://huggingface.co/marcelo-earth/marcello-style-classifier) |
-| Fine-tuned LLM | [`marcelo-earth/marcello-qwen2.5-1.5b-grpo`](https://huggingface.co/marcelo-earth/marcello-qwen2.5-1.5b-grpo) |
-| Writing Samples | [`marcelo-earth/marcello-writing-samples`](https://huggingface.co/datasets/marcelo-earth/marcello-writing-samples) |
-
-To publish your own trained models after running the pipeline:
-
-```bash
-# Login once
-huggingface-cli login
-
-# Push everything (classifier + model + dataset)
-python scripts/push_to_hub.py --all
-
-# Or push individual artifacts
-python scripts/push_to_hub.py --classifier
-python scripts/push_to_hub.py --model
-python scripts/push_to_hub.py --dataset
-
-# Preview what would be pushed (no upload)
-python scripts/push_to_hub.py --all --dry-run
-
-# Push to your own org/user instead of the default
-python scripts/push_to_hub.py --all --org your-hf-username
-
-# Merge LoRA weights into the base model before pushing (standalone checkpoint)
-python scripts/push_to_hub.py --model --merge-weights
-```
-
-To use the pre-trained models directly:
+The classifier has a custom head, so load it with this package and not with `AutoModelForSequenceClassification`:
 
 ```python
-from transformers import AutoModelForSequenceClassification, AutoModelForCausalLM, AutoTokenizer
+from marcello.classifier.model import StyleClassifier
 
-# Style classifier
-classifier = AutoModelForSequenceClassification.from_pretrained(
-    "marcelo-earth/marcello-style-classifier"
-)
-
-# Fine-tuned LLM
-model = AutoModelForCausalLM.from_pretrained("marcelo-earth/marcello-qwen2.5-1.5b-grpo")
-tokenizer = AutoTokenizer.from_pretrained("marcelo-earth/marcello-qwen2.5-1.5b-grpo")
+classifier = StyleClassifier.from_pretrained("marcelo-earth/marcello-style-classifier")
+classifier.predict(["La noche me enseñó a esperar sin saber qué esperaba."])
 ```
+
+To publish your own after running the pipeline:
+
+```bash
+hf auth login
+
+# Preview, then upload as a private repo
+python scripts/push_to_hub.py --classifier --org your-hf-username --dry-run
+python scripts/push_to_hub.py --classifier --org your-hf-username --private
+```
+
+`--model` and `--dataset` push the GRPO adapter and the writing samples.
 
 ## Inference
 
-The GRPO model is trained with explicit style/language control tags. For best results, wrap raw prompts with the same template used during training:
+This needs a GRPO adapter you trained yourself, since none is released. The model is trained with explicit style/language control tags. For best results, wrap raw prompts with the same template used during training:
 
 ```bash
 python scripts/generate.py \
