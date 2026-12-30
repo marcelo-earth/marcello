@@ -52,6 +52,9 @@ crees que lo escribió una persona o un modelo, y qué tan seguro estás
 def load_generations(path: str, field: str) -> list[str]:
     """Pull completions out of an evaluate.py output file."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
+    # evaluate.py nests completions under "results"; older files were flat
+    if "results" in data:
+        data = data["results"]
     if field not in data:
         available = ", ".join(k for k in data if k.endswith("completions"))
         raise SystemExit(f"Field '{field}' not in {path}. Available: {available}")
